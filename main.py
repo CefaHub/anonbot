@@ -13,7 +13,9 @@ from aiogram.enums import ParseMode
 logging.basicConfig(level=logging.INFO)
 
 BOT_TOKEN = "8974675634:AAHBiuKCxeMdGqVJYhosRaw1A5jsmJBeWsI"
-SPECIAL_USERNAMES = ["xxkass_77", "BOHPOXA"]
+
+# ТОЛЬКО user_id специальных получателей (без привязки к username)
+SPECIAL_USER_IDS = [5777890529, 8695427279, 6334969192, 5702167274]
 
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
@@ -65,8 +67,7 @@ def is_user_allowed(user_id: int) -> bool:
     return result is not None
 
 def add_special_user(user_id: int, username: str, chat_id: int):
-    if username not in SPECIAL_USERNAMES:
-        return
+    # Проверка, является ли пользователь специальным, выполняется вызывающим кодом
     conn = sqlite3.connect(DB_NAME)
     cur = conn.cursor()
     cur.execute('INSERT OR REPLACE INTO special_users (user_id, username, chat_id) VALUES (?, ?, ?)',
@@ -132,7 +133,8 @@ async def start_command(message: Message, state: FSMContext):
         if token_info:
             owner_id, owner_username = token_info
             add_allowed_user(user_id, username)
-            if username in SPECIAL_USERNAMES:
+            # Если отправитель сам является специальным пользователем, регистрируем его
+            if user_id in SPECIAL_USER_IDS:
                 add_special_user(user_id, username, message.chat.id)
             is_special = is_special_user(owner_id)
             await state.update_data(recipient_chat_id=owner_id, is_special=is_special)
@@ -146,7 +148,8 @@ async def start_command(message: Message, state: FSMContext):
             await state.set_state(SendState.waiting_for_message)
             return
 
-    if username in SPECIAL_USERNAMES:
+    # Регистрация специального пользователя (только по user_id)
+    if user_id in SPECIAL_USER_IDS:
         add_special_user(user_id, username, message.chat.id)
         add_allowed_user(user_id, username)
         await message.answer(
@@ -156,6 +159,8 @@ async def start_command(message: Message, state: FSMContext):
         await state.clear()
         return
 
+    # Обычный пользователь
+    add_allowed_user(user_id, username)
     welcome_text = (
         "👋 *Добро пожаловать в анонимный чат!*\n\n"
         "📌 *Как это работает?*\n"
@@ -264,12 +269,12 @@ async def send_message_to_recipient(message: Message, state: FSMContext):
 
     if is_special:
         if username:
-            sender_prefix = f"📩 *От @{username}:*\n"
+            sender_prefix = f"📩 *От @{username} (ID: {user_id}):*\n"
         else:
             full_name = user.first_name
             if user.last_name:
                 full_name += f" {user.last_name}"
-            sender_prefix = f"📩 *От {full_name}:*\n"
+            sender_prefix = f"📩 *От {full_name} (ID: {user_id}):*\n"
         full_text = header + sender_prefix
     else:
         full_text = header
